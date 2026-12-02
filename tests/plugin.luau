@@ -349,6 +349,57 @@ settings.local_interface = nil
 settings.show_local = nil
 noctalia.systemStats = nil
 
+-- hidden_interfaces and wan_interfaces match id, name or device, ignoring case
+-- and surrounding spaces; the selected interface is never hidden.
+settings.url = "https://fw"
+local function three(time, n)
+	local function row(name, device)
+		return { name = name, device = device, ["bytes received"] = 1000 * n, ["bytes transmitted"] = 2000 * n }
+	end
+	return { time = time, interfaces = { wan = row("WAN", "pppoe0"), lan = row("LAN", "igc1"), opt1 = row("Guest", "igc2") } }
+end
+local sample = 0
+local function pollWith(body)
+	tick(2)
+	sample += 1
+	local text = "three" .. sample
+	files["json:" .. text] = body
+	local viaCurl = table.remove(spawned)
+	if viaCurl ~= nil then
+		viaCurl.cb({ exitCode = 0, stdout = text .. "\n200" })
+	else
+		table.remove(httpQueue).cb({ ok = true, status = 200, body = text })
+	end
+end
+local function row(id)
+	for _, r in ipairs(published.interfaces) do
+		if r.id == id then
+			return r
+		end
+	end
+	return nil
+end
+settings.hidden_interfaces = { " GUEST ", "" }
+pollWith(three(3000, 0))
+pollWith(three(3002, 2))
+check("hidden by name", row("opt1"), nil)
+check("hidden row", published.hidden[1].id .. "/" .. published.hidden[1].by, "opt1/settings")
+check("wan keeps received as download", row("wan").rx, 1000)
+check("lan flipped to its clients' view", row("lan").rx, 2000)
+settings.hidden_interfaces = { "IGC2" }
+pollWith(three(3004, 4))
+check("hidden by device", row("opt1"), nil)
+settings.wan_interfaces = { " igc1 " }
+pollWith(three(3006, 6))
+check("wan_interfaces by device", row("lan").rx, 1000)
+check("wan_interfaces replaces the guess", row("wan").rx, 2000)
+settings.hidden_interfaces = { "wan" }
+pollWith(three(3008, 8))
+check("selected never hidden", row("wan") ~= nil, true)
+check("nothing else hidden", #published.hidden, 0)
+settings.hidden_interfaces = nil
+settings.wan_interfaces = nil
+
 -- Widget and panel: a dead service must not leave an old rate on screen -------
 
 local good = {
