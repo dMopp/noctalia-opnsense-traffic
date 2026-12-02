@@ -510,11 +510,24 @@ panel = {
 	end,
 }
 require("./panel.luau")
+onOpen("")
 watchers["opnsense_snapshot"](good)
 check("panel has no error", texts(panelNode):find("errors.stale", 1, true), nil)
 clockMs += 61000
 update()
 check("panel marks stale", texts(panelNode):find("errors.stale", 1, true) ~= nil, true)
+
+-- A closed panel stores snapshots but builds nothing until it opens again.
+onClose()
+panelNode = nil
+good.updatedAt = clockMs
+watchers["opnsense_snapshot"](good)
+clockMs += 61000
+update()
+check("closed panel does not render", panelNode, nil)
+clockMs -= 61000
+onOpen("")
+check("panel renders the latest snapshot on open", texts(panelNode):find("errors.stale", 1, true), nil)
 
 if failed == 0 then
 	print("all tests passed")
